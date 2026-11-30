@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>写真並び替えモック</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #e3e3e6;
+    font-family: "Hiragino Kaku Gothic Pro", "ヒラギノ角ゴ Pro", "Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif;
+    color: #2d2d2d;
+  }
+  /* スマホ幅フレーム */
+  .phone {
+    width: 375px;
+    max-width: 100%;
+    min-height: 100vh;
+    margin: 0 auto;
+    background: #f8f8f8;
+    position: relative;
+  }
+  button { font-family: inherit; }
+  h1, h2 { font-weight: 600; }
+  /* ステータスバー（上部追従） */
+  .statusbar {
+    position: sticky; top: 0; z-index: 5;
+  }
+  .statusbar img { display: block; width: 100%; height: auto; }
+  /* 上部：吹き出し＋キャラクター */
+  .intro {
+    padding: 32px 36px 0;
+    text-align: center;
+  }
+  .bubble {
+    background: #fff;
+    border-radius: 28px;
+    padding: 20px 12px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.04);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 24px;
+    color: #2d2d2d;
+  }
+  .bubble p { margin: 0; }
+  .character {
+    display: block;
+    width: 46px; height: 46px;
+    margin: 20px auto 0;
+  }
+  .chips {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+    padding: 16px 20px 0;
+  }
+  .chips:empty { display: none; }
+  .chip {
+    font-size: 11px; padding: 3px 8px; border-radius: 999px;
+    background: #2d2d2d; color: #fff;
+  }
+  /* 2カラムグリッド */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 11px;
+    padding: 40px 20px 130px;
+  }
+  .grid img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 162 / 215;
+    object-fit: cover;
+    border-radius: 10px;
+    background: #f2f2f2;
+  }
+
+  /* 画像タップで画像名を表示 */
+  .photo {
+    position: relative;
+    display: block;
+    padding: 0; border: none; background: none;
+    border-radius: 10px; overflow: hidden;
+    cursor: pointer;
+  }
+  .photo-name {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; line-height: 1.5;
+    background: rgba(0,0,0,.5);
+    color: #fff;
+    font-size: 16px; font-weight: 600;
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  .photo.show-name .photo-name { opacity: 1; }
+
+  /* 下部追従バー */
+  .bottom-bar {
+    position: fixed;
+    bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 375px; max-width: 100%;
+    z-index: 10;
+    background: #fff;
+    padding: 11px 20px calc(45px + env(safe-area-inset-bottom, 0px));
+  }
+  .fab {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; height: 50px;
+    border: none; border-radius: 999px;
+    background: #23ABDD; color: #fff;
+    font-size: 15px; font-weight: 600;
+    cursor: pointer;
+  }
+  .fab .badge {
+    min-width: 20px; height: 20px; padding: 0 6px;
+    border-radius: 999px; background: #fff; color: #23ABDD;
+    font-size: 11px; line-height: 20px; text-align: center;
+  }
+  /* ホームインジケーター（ダミー） */
+  .home-indicator {
+    position: absolute;
+    bottom: 8px; left: 50%;
+    transform: translateX(-50%);
+    width: 134px; height: 5px;
+    border-radius: 999px;
+    background: #2d2d2d;
+  }
+
+  /* ボトムシート */
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    background: rgba(0,0,0,.4);
+    display: flex; justify-content: center; align-items: flex-end;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s;
+  }
+  .overlay.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    width: 375px; max-width: 100%;
+    background: #fff;
+    border-radius: 16px 16px 0 0;
+    padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    transform: translateY(100%);
+    transition: transform .25s ease-out;
+  }
+  .overlay.open .sheet { transform: translateY(0); }
+  .sheet-head { position: relative; margin-bottom: 4px; }
+  .sheet-head h2 { margin: 0; font-size: 16px; text-align: center; }
+  .close {
+    position: absolute; right: 0; top: 35%; transform: translateY(-50%);
+    border: none; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #666;
+  }
+  .sheet p { margin: 0 0 14px; font-size: 12px; color: #777; text-align: center; }
+  /* WOMEN / MEN タブ */
+  .tabs {
+    display: grid; grid-template-columns: 1fr 1fr;
+    margin-bottom: 14px;
+    border-bottom: 1px solid rgba(45,45,45,.07);
+  }
+  .tab {
+    height: 40px;
+    border: none; background: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    color: #aaa;
+    font-size: 14px; font-weight: 600; letter-spacing: .06em;
+    cursor: pointer;
+  }
+  .tab[aria-selected="true"] { color: #23ABDD; border-bottom-color: #23ABDD; }
+  .genres {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .genre {
+    height: 44px;
+    border: 1px solid rgba(45,45,45,.07); border-radius: 8px;
+    background: #fff; color: #2d2d2d;
+    font-size: 13px; cursor: pointer;
+  }
+  .genre[aria-pressed="true"] {
+    background: #23ABDD; color: #fff; border-color: #23ABDD; font-weight: 600;
+  }
+  .genre:disabled {
+    background: #f2f2f2; color: #c4c4c4; border-color: #f2f2f2;
+    cursor: not-allowed;
+  }
+  .actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 16px; }
+  .actions button {
+    height: 48px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .btn-clear { background: #fff; border: 1px solid #23ABDD; color: #23ABDD; }
+  .btn-apply { background: #23ABDD; border: none; color: #fff; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="statusbar"><img src="images/statusbar.png" alt=""></div>
+  <header class="intro">
+    <div class="bubble">
+      <p>アユミさんの好きそうな</p>
+      <p>コーディネートを集めたよ！</p>
+      <p>好きだと思ったものを5枚以上選んでね！</p>
+    </div>
+    <img class="character" src="images/character.png" alt="">
+  </header>
+  <div class="chips" id="chips"></div>
+  <main class="grid" id="grid"></main>
+</div>
+
+<div class="bottom-bar">
+  <button class="fab" id="fab" type="button">
+    <span>画像並び替え</span><span class="badge" id="badge" hidden></span>
+  </button>
+  <div class="home-indicator"></div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="sheet" role="dialog" aria-labelledby="sheet-title">
+    <div class="sheet-head">
+      <h2 id="sheet-title">画像並び替え</h2>
+      <button class="close" id="close" type="button" aria-label="閉じる">×</button>
+    </div>
+    <p>選んだジャンルの画像が優先的に上に表示されます。</p>
+    <div class="genre-tabs">
+      <div class="tabs" id="tabs" role="tablist">
+        <button type="button" class="tab" role="tab" data-gender="women">WOMEN</button>
+        <button type="button" class="tab" role="tab" data-gender="men">MEN</button>
+      </div>
+      <div class="genres" id="genres" role="tabpanel"></div>
+    </div>
+    <div class="actions">
+      <button class="btn-clear" id="clear" type="button">クリア</button>
+      <button class="btn-apply" id="apply" type="button">決定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ===== 設定 =====
+  const GENRES = [
+    { key: 'mode',     label: 'モード' },
+    { key: 'pop',      label: 'ポップユニーク' },
+    { key: 'mannish',  label: 'マニッシュ' },
+    { key: 'simple',   label: 'シンプル' },
+    { key: 'beauty',   label: 'きれいめ' },
+    { key: 'feminine', label: 'フェミニン' },
+    { key: 'girly',    label: 'ガーリー' },
+    { key: 'natural',  label: 'ナチュラル' },
+    { key: 'rough',    label: 'ラフ' },
+    { key: 'healthy',  label: 'ヘルシー' },
+    { key: 'street',   label: 'ストリート' },
+    { key: 'outdoor',  label: 'アウトドア・スポーツ' },
+  ];
+  // タブごとのジャンル（画像は images/women/ と images/men/ に格納）
+  const GENRES_BY_GENDER = {
+    women: GENRES,
+    men: GENRES.filter(g => ['mode', 'pop', 'simple', 'beauty', 'natural', 'rough', 'street', 'outdoor'].includes(g.key)),
+  };
+  const GENDER_LABEL = { women: 'WOMEN', men: 'MEN' };
+  const COUNT_PER_GENRE = 20;    // 各ジャンルの枚数
+  const IMG_DIR = 'images/';
+  const IMG_EXT = '.jpg';
+
+  // 画像リスト（ファイル名に含まれるジャンル名で紐付け）
+  const IMAGES = {};
+  Object.entries(GENRES_BY_GENDER).forEach(([gender, genres]) => {
+    IMAGES[gender] = [];
+    genres.forEach(g => {
+      for (let i = 1; i <= COUNT_PER_GENRE; i++) {
+        const name = `${g.key}-${String(i).padStart(2, '0')}`;
+        IMAGES[gender].push({ name, genre: g.key, num: i, src: `${IMG_DIR}${gender}/${name}${IMG_EXT}` });
+      }
+    });
+  });
+
+  // ===== 並び替えロジック =====
+  const shuffle = arr => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+
+  // 番号の若い順に「各ジャンル1枚ずつ」の段を作り、段内はランダム
+  const roundRobin = images => {
+    const byNum = {};
+    images.forEach(img => (byNum[img.num] ||= []).push(img));
+    return Object.keys(byNum).map(Number).sort((a, b) => a - b)
+      .flatMap(n => shuffle(byNum[n]));
+  };
+
+  // 選択ジャンルを優先し、残りは標準の並び
+  const sortImages = (gender, selected) => {
+    const pri = IMAGES[gender].filter(img => selected.has(img.genre));
+    const rest = IMAGES[gender].filter(img => !selected.has(img.genre));
+    return [...roundRobin(pri), ...roundRobin(rest)];
+  };
+
+  // ===== 描画 =====
+  const $ = id => document.getElementById(id);
+  let appliedGender = 'women';  // 決定済みのタブ
+  let applied = new Set();      // 決定済みのジャンル
+  let draftGender = 'women';    // シート内で表示中のタブ
+  let draft = new Set();        // シート内で選択中のジャンル
+
+  const renderGrid = () => {
+    $('grid').innerHTML = sortImages(appliedGender, applied)
+      .map(img => `<button type="button" class="photo"><img src="${img.src}" alt="${img.name}" loading="lazy"><span class="photo-name">${GENDER_LABEL[appliedGender]}<br>${img.name}</span></button>`).join('');
+    const labels = GENRES_BY_GENDER[appliedGender].filter(g => applied.has(g.key));
+    $('chips').innerHTML = labels.map(g => `<span class="chip">${g.label}</span>`).join('');
+    $('badge').hidden = applied.size === 0;
+    $('badge').textContent = applied.size;
+  };
+
+  const renderGenres = () => {
+    $('tabs').querySelectorAll('.tab').forEach(t =>
+      t.setAttribute('aria-selected', t.dataset.gender === draftGender));
+    // 全ジャンルを表示し、対象外のジャンルは非活性にする
+    const available = GENRES_BY_GENDER[draftGender].map(g => g.key);
+    $('genres').innerHTML = GENRES.map(g => available.includes(g.key)
+      ? `<button type="button" class="genre" data-key="${g.key}" aria-pressed="${draft.has(g.key)}">${g.label}</button>`
+      : `<button type="button" class="genre" data-key="${g.key}" disabled>${g.label}</button>`
+    ).join('');
+  };
+
+  const openSheet = () => {
+    draftGender = appliedGender;
+    draft = new Set(applied);
+    renderGenres();
+    $('overlay').classList.add('open');
+  };
+  // タブ切り替え（ジャンルの選択はリセット）
+  $('tabs').addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab || tab.dataset.gender === draftGender) return;
+    draftGender = tab.dataset.gender;
+    draft.clear();
+    renderGenres();
+  });
+  const closeSheet = () => $('overlay').classList.remove('open');
+
+  // 画像タップで画像名の表示を切り替え
+  $('grid').addEventListener('click', e => {
+    const photo = e.target.closest('.photo');
+    if (photo) photo.classList.toggle('show-name');
+  });
+
+  $('fab').addEventListener('click', openSheet);
+  $('close').addEventListener('click', closeSheet);
+  $('overlay').addEventListener('click', e => { if (e.target === $('overlay')) closeSheet(); });
+  $('genres').addEventListener('click', e => {
+    const btn = e.target.closest('.genre');
+    if (!btn) return;
+    const k = btn.dataset.key;
+    draft.has(k) ? draft.delete(k) : draft.add(k);
+    btn.setAttribute('aria-pressed', draft.has(k));
+  });
+  $('clear').addEventListener('click', () => { draft.clear(); renderGenres(); });
+  $('apply').addEventListener('click', () => {
+    appliedGender = draftGender;
+    applied = new Set(draft);
+    renderGrid();
+    closeSheet();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  renderGrid();
+</script>
+</body>
+</html>
